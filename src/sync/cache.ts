@@ -5,7 +5,7 @@ import { attachmentPath, BadFileError, encodeFile, gitBlobSha, tableOf } from '.
 import type { SyncEngine } from './engine';
 import { localRows, openFile, putDigest } from './localFiles';
 import { NetworkError, RateLimitError, type Remote } from './remote';
-import { isPurged } from './trash';
+import { allNotes, isPurged, shasOf } from './trash';
 
 /** Nội dung ghi chú, file đính kèm và khoản thu chi cũ không dùng trong ngần này ngày thì dọn khỏi máy. */
 export const KEEP_DAYS = 3;
@@ -76,6 +76,15 @@ export function createCache(db: AppDb, remote: Remote) {
         count++;
       }
       return count;
+    });
+  }
+
+  /** Ảnh đã gỡ khỏi ghi chú, hoặc ghi chú bị máy khác xóa hẳn. */
+  async function dropUnusedThumbs(): Promise<void> {
+    await db.transaction('rw', db.thumbs, db.notes, db.stubs, async () => {
+      const inUse = shasOf(await allNotes(db));
+      const here = await db.thumbs.toCollection().primaryKeys();
+      await db.thumbs.bulkDelete(here.filter((sha) => !inUse.has(sha)));
     });
   }
 
@@ -157,6 +166,7 @@ export function createCache(db: AppDb, remote: Remote) {
         .below(oldest)
         .and((a) => a.pending === 0)
         .delete();
+      await dropUnusedThumbs();
       await pruneHistory(db);
       return { files: count };
     },

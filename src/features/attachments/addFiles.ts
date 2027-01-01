@@ -13,6 +13,16 @@ export const isImage = ({ type }: Pick<Attachment, 'type'>): boolean =>
 
 const isHeic = (file: File) => /^image\/hei[cf]$/.test(file.type) || /\.hei[cf]$/i.test(file.name);
 
+/** Vẽ lại ảnh theo tỉ lệ rồi đóng `bitmap`. */
+export async function drawScaled(bitmap: ImageBitmap, scale: number, type: string): Promise<Blob | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((done) => canvas.toBlob(done, type, 0.85));
+}
+
 /** Thu nhỏ ảnh JPEG lớn, đổi HEIC của iPhone sang JPEG để máy nào cũng xem được. */
 async function shrinkPhoto(file: File): Promise<File> {
   const heic = isHeic(file);
@@ -21,12 +31,7 @@ async function shrinkPhoto(file: File): Promise<File> {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
     if (!heic && scale === 1 && file.size <= PHOTO_BYTES) return file;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+    const blob = await drawScaled(bitmap, scale, 'image/jpeg');
     if (!blob || (!heic && blob.size >= file.size)) return file;
     return new File([blob], file.name.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
   } catch {

@@ -362,4 +362,20 @@ describe('file đính kèm', () => {
     expect(await A.cache.openAttachment('b'.repeat(40))).toMatchObject({ state: 'error' });
     expect(await A.db.attachments.count()).toBe(0);
   });
+
+  test('dọn ảnh gốc thì giữ ảnh thu nhỏ; ghi chú không còn dùng ảnh thì bỏ cả ảnh thu nhỏ', async () => {
+    const sha = await A.repo.addAttachment(data);
+    const attachments = [{ sha, name: 'a.png', type: 'image/png', size: 4 }];
+    await A.repo.putRow('notes', note({ attachments }));
+    await A.db.thumbs.put({ sha, data, type: 'image/png' });
+    await sync(A);
+    at(9 * DAY);
+    await purge(A); // ghi chú chỉ còn bản rút gọn
+    expect([await A.db.attachments.count(), await A.db.thumbs.count()]).toEqual([0, 1]);
+
+    await A.cache.openNote('n1');
+    await A.repo.putRow('notes', note({ attachments: [] }));
+    await purge(A);
+    expect(await A.db.thumbs.count()).toBe(0);
+  });
 });

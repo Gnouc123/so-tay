@@ -166,6 +166,7 @@ test('xóa cả ảnh và bản sửa trùng của ghi chú, giữ ảnh mà ghi
   const shared = await A.repo.addAttachment(new Uint8Array([2]));
   await A.repo.putRow('notes', note({ id: 'n2', attachments: [attachment(shared)] }));
   await trash({ attachments: [attachment(own), attachment(shared)] });
+  await A.db.thumbs.bulkPut([own, shared].map((sha) => ({ sha, data: new Uint8Array([1]), type: 'image/png' })));
   remote.edit('conflicts/notes/n1-5.json', 'cũ');
   remote.edit('conflicts/notes/n2-5.json', 'cũ');
   day(30);
@@ -175,6 +176,7 @@ test('xóa cả ảnh và bản sửa trùng của ghi chú, giữ ảnh mà ghi
   expect(files).not.toContain('conflicts/notes/n1-5.json');
   expect(files).toEqual(expect.arrayContaining([`attachments/${shared}`, 'conflicts/notes/n2-5.json', PATH]));
   expect(await A.db.attachments.toCollection().primaryKeys()).toEqual([shared]);
+  expect(await A.db.thumbs.toCollection().primaryKeys()).toEqual([shared]);
   expect(remote.files.get(PATH)).not.toContain('riêng');
 });
 

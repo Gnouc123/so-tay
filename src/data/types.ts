@@ -128,6 +128,14 @@ export interface AttachmentData {
   last_used_at: number;
 }
 
+/** Ảnh thu nhỏ để hiện trên thẻ ghi chú. Chỉ có trên máy này, không bao giờ gửi đi, mất thì tạo lại. */
+export interface ThumbData {
+  /** SHA của ảnh gốc. */
+  sha: string;
+  data: Uint8Array<ArrayBuffer>;
+  type: string;
+}
+
 /** Bản thua khi hai máy sửa trùng nhau, chờ gửi lên `conflicts/`. */
 export interface ConflictEntry {
   path: string;
