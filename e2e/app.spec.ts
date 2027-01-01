@@ -244,6 +244,86 @@ test('chèn ảnh từ ô ghi nhanh: thu nhỏ, hiện ở thẻ, lên GitHub, m
   expect(errors).toEqual([]);
 });
 
+test('thẻ dùng ảnh thu nhỏ từ lần mở sau: ảnh dọc, trong suốt, hỏng, mất mạng; không gửi gì thêm', async ({ page, context }) => {
+  const { remote } = await serveFakeGitHub(context);
+  await page.goto('./');
+  const clear = Buffer.from(
+    await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1000, height: 1000 });
+      canvas.getContext('2d')!.fillRect(0, 0, 500, 1000); // nửa phải trong suốt
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    }),
+    'base64',
+  );
+  const jpeg = await photo(page, 1600, 1200);
+  // Thêm EXIF "xoay 90 độ", như ảnh chụp dọc của điện thoại: nhìn thấy là 1200 x 1600.
+  const exif = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000', 'hex');
+  const files: [name: string, type: string, data: Buffer][] = [
+    ['dọc.jpg', 'image/jpeg', Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)])],
+    ['trong.png', 'image/png', clear],
+    ['hỏng.jpg', 'image/jpeg', Buffer.from('không phải ảnh')],
+  ];
+  const noteWith = (i: number, attachment: object) => {
+    const time = Date.now() - i * 60_000;
+    remote.edit(`notes/a${i}.json`, `[\n${JSON.stringify({
+      id: `a${i}`, kind: 'text', title: '', body: `Thẻ ${i}`, items: [], color: 'none', labels: [],
+      pinned: false, archived: false, created_at: time, updated_at: time, deleted_at: null, attachments: [attachment],
+    })}\n]\n`);
+  };
+  for (const [i, [name, type, data]] of files.entries()) {
+    noteWith(i, { sha: await remote.upload(new Uint8Array(data)), name, type, size: data.length });
+  }
+  await context.route(`**/git/blobs/${'c'.repeat(40)}`, (route) => route.abort());
+  noteWith(3, { sha: 'c'.repeat(40), name: 'chưa tải.jpg', type: 'image/jpeg', size: 9 });
+  const size = (name: string) =>
+    page.getByRole('img', { name }).evaluate((el) => {
+      const { naturalWidth, naturalHeight } = el as HTMLImageElement;
+      return [naturalWidth, naturalHeight];
+    });
+  const thumbs = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const open = indexedDB.open('so-tay');
+          open.onsuccess = () => {
+            const count = open.result.transaction('thumbs').objectStore('thumbs').count();
+            count.onsuccess = () => {
+              open.result.close();
+              resolve(count.result);
+            };
+          };
+        }),
+    );
+
+  await connectAndOpen(page);
+  await expect.poll(() => size('dọc.jpg')).toEqual([1200, 1600]);
+  await expect.poll(() => size('trong.png')).toEqual([1000, 1000]);
+  await expect.poll(thumbs).toBe(2);
+  const sent = [...remote.files.keys()];
+
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await context.setOffline(true);
+  await context.unroute('https://api.github.com/**');
+  await page.reload();
+  await expect.poll(() => size('dọc.jpg')).toEqual([360, 480]);
+  await expect.poll(() => size('trong.png')).toEqual([480, 480]);
+  await expect.poll(() => size('hỏng.jpg')).toEqual([0, 0]);
+  await expect(page.getByText('Thẻ 3')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'chưa tải.jpg' })).toHaveCount(0);
+  const alpha = await page.getByRole('img', { name: 'trong.png' }).evaluate((el) => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 480, height: 480 }).getContext('2d')!;
+    ctx.drawImage(el as HTMLImageElement, 0, 0);
+    return [ctx.getImageData(100, 240, 1, 1).data[3], ctx.getImageData(400, 240, 1, 1).data[3]];
+  });
+  expect(alpha).toEqual([255, 0]);
+
+  // Mở ghi chú ra thì vẫn là ảnh gốc.
+  await page.getByText('Thẻ 0').click();
+  const opened = page.getByRole('button', { name: 'Xem ảnh dọc.jpg' }).locator('img');
+  await expect.poll(() => opened.evaluate((el) => (el as HTMLImageElement).naturalHeight)).toBe(1600);
+  expect([...remote.files.keys()]).toEqual(sent);
+});
+
 test('ghi đè rồi khôi phục bản cũ từ GitHub', async ({ page, context }) => {
   const { remote } = await serveFakeGitHub(context);
   const note = (body: string, updated_at: number) =>

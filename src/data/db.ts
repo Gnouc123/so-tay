@@ -12,6 +12,7 @@ import type {
   OutboxEntry,
   Row,
   TableName,
+  ThumbData,
   Transaction,
 } from './types';
 
@@ -26,6 +27,7 @@ export class AppDb extends Dexie {
   declare stubs: Table<NoteStub, string>;
   declare conflicts: Table<ConflictEntry, string>;
   declare attachments: Table<AttachmentData, string>;
+  declare thumbs: Table<ThumbData, string>;
   declare meta: Table<MetaEntry, string>;
 
   constructor(name = 'so-tay') {
@@ -45,6 +47,8 @@ export class AppDb extends Dexie {
       meta: 'key',
     });
     this.version(2).stores({ attachments: 'sha, pending, last_used_at' });
+    // Bỏ ảnh thu nhỏ thì vẫn phải giữ dòng này: máy đã lên bản 3 không mở được kho bản 2.
+    this.version(3).stores({ thumbs: 'sha' });
   }
 
   rows(table: TableName): Table<Row, string> {

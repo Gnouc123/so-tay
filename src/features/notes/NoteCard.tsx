@@ -2,7 +2,7 @@ import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from
 import { Link } from 'react-router';
 import type { Attachment, Note, NoteStub } from '../../data/types';
 import { isImage } from '../attachments/addFiles';
-import { useAttachment } from '../attachments/useAttachment';
+import { useThumbnail } from '../attachments/useThumbnail';
 import { noteStyle } from './colors';
 import { asText } from './noteToText';
 
@@ -54,7 +54,7 @@ export function NoteCard({ note, children, className = '', style, ...rest }: Pro
 function CardImage({ attachment }: { attachment: Attachment }) {
   const box = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
-  const { url } = useAttachment(attachment, near);
+  const url = useThumbnail(attachment, near);
 
   useEffect(() => {
     const observer = new IntersectionObserver(

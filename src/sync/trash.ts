@@ -43,7 +43,7 @@ export const shasOf = (notes: (Note | NoteStub)[]) =>
 /** Xóa hẳn ghi chú quá hạn trên máy và chờ gửi. Gọi sau khi đã nhận mọi thay đổi từ GitHub. */
 export async function emptyTrash(db: AppDb, now: number): Promise<void> {
   const oldest = now - TRASH_DAYS * DAY_MS;
-  const tables = [db.notes, db.stubs, db.files, db.outbox, db.attachments, db.meta];
+  const tables = [db.notes, db.stubs, db.files, db.outbox, db.attachments, db.thumbs, db.meta];
   await db.transaction('rw', tables, async () => {
     const all = await allNotes(db);
     const kept: (Note | NoteStub)[] = [];
@@ -69,6 +69,7 @@ export async function emptyTrash(db: AppDb, now: number): Promise<void> {
     const inUse = shasOf(kept);
     const unused = [...shasOf(expired)].filter((sha) => !inUse.has(sha));
     await db.attachments.bulkDelete(unused);
+    await db.thumbs.bulkDelete(unused);
     const old = ((await db.meta.get(LEFTOVERS))?.value ?? []) as string[];
     const value = [
       ...old,
