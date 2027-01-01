@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: quoccuong9969ag-oss/so-tay
+          repository: Gnouc123/so-tay
           ref: main
           persist-credentials: false
       - run: |
