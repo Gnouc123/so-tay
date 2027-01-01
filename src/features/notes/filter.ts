@@ -12,8 +12,17 @@ export interface NoteQuery {
 const viewOf = (n: Note | NoteStub): NoteView =>
   n.deleted_at !== null ? 'trash' : n.archived ? 'archived' : 'active';
 
-const searchText = (n: Note | NoteStub) =>
-  fold(
+/**
+ * Bỏ dấu cả nghìn ghi chú ở mỗi chữ gõ thì chậm, nên nhớ lại. Nhớ theo đối tượng chứ không theo
+ * `updated_at`: hai máy có thể sửa cùng một mili giây, khi đó nội dung đổi mà `updated_at` không đổi.
+ * Kho đọc lại hay rời trang thì đối tượng cũ hết được dùng, và phần nhớ tự mất theo.
+ */
+const folded = new WeakMap<Note | NoteStub, string>();
+
+function searchText(n: Note | NoteStub): string {
+  const known = folded.get(n);
+  if (known !== undefined) return known;
+  const text = fold(
     [
       n.title,
       ...('stub' in n ? [n.snippet] : [n.body, ...n.items.map((i) => i.text)]),
@@ -21,6 +30,9 @@ const searchText = (n: Note | NoteStub) =>
       ...(n.attachments ?? []).map((a) => a.name),
     ].join('\n'),
   );
+  folded.set(n, text);
+  return text;
+}
 
 /** Lọc và tìm không phân biệt dấu. Ghi chú đã dọn chỉ tìm được trong tiêu đề, đoạn đầu và nhãn. */
 export function filterNotes(notes: (Note | NoteStub)[], { text, label, view }: NoteQuery) {

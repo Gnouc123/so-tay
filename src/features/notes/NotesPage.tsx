@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/sessionContext';
 import type { Note, NoteStub } from '../../data/types';
@@ -23,8 +23,8 @@ export function NotesPage({ view }: { view: 'active' | 'archived' }) {
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get('tim') ?? '');
   const [searching, setSearching] = useState(text !== '');
-  const actions = useNoteActions();
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  // Ô nhập hiện chữ ngay, danh sách theo sau.
+  const wanted = useDeferredValue(text);
   const label = params.get('nhan') ?? undefined;
   const [layout, setLayout] = useState(() => localStorage.getItem(LAYOUT_KEY) ?? 'grid');
 
@@ -48,17 +48,12 @@ export function NotesPage({ view }: { view: 'active' | 'archived' }) {
     setLayout(next);
   };
 
-  const { pinned, others } = filterNotes(notes ?? [], { text, label, view });
-  const all = filterNotes(notes ?? [], { text: '', view });
-  const labels = [...new Set([...all.pinned, ...all.others].flatMap((n) => n.labels))].sort((a, b) =>
-    a.localeCompare(b, 'vi'),
-  );
-  const groups = [
-    { key: 'pinned', title: 'Đã ghim', notes: pinned },
-    { key: 'others', title: pinned.length > 0 ? 'Khác' : undefined, notes: others },
-  ].filter((g) => g.notes.length > 0);
-  const menuNote = menu && notes?.find((n) => n.id === menu.id);
-  const isEmpty = notes !== undefined && pinned.length + others.length === 0;
+  const labels = useMemo(() => {
+    const all = filterNotes(notes ?? [], { text: '', view });
+    return [...new Set([...all.pinned, ...all.others].flatMap((n) => n.labels))].sort((a, b) =>
+      a.localeCompare(b, 'vi'),
+    );
+  }, [notes, view]);
 
   return (
     <div className="stack">
@@ -116,35 +111,7 @@ export function NotesPage({ view }: { view: 'active' | 'archived' }) {
           ))}
         </div>
       )}
-      {groups.map(({ key, title, notes: group }) => (
-        <NoteList
-          key={key}
-          title={title}
-          notes={group}
-          layout={layout}
-          onMove={(id, to) => actions.move(group, id, to)}
-          onMenu={(id, x, y) => setMenu({ id, x, y })}
-        />
-      ))}
-      {menu && menuNote && (
-        <NoteMenu
-          key={menu.id}
-          note={menuNote}
-          x={menu.x}
-          y={menu.y}
-          actions={actions}
-          onClose={() => setMenu(null)}
-        />
-      )}
-      {isEmpty && (
-        <p className="muted">
-          {text.trim() || label
-            ? 'Không tìm thấy ghi chú nào.'
-            : view === 'active'
-              ? 'Chưa có ghi chú nào. Viết vào ô phía trên để thêm ghi chú đầu tiên.'
-              : 'Chưa lưu trữ ghi chú nào.'}
-        </p>
-      )}
+      {notes && <FoundNotes notes={notes} text={wanted} label={label} view={view} layout={layout} />}
       {text.trim() !== '' && notes?.some((n) => 'stub' in n) && <SearchEverything />}
       {view === 'active' && (
         <>
@@ -169,6 +136,63 @@ export function NotesPage({ view }: { view: 'active' | 'archived' }) {
     </div>
   );
 }
+
+interface FoundNotesProps {
+  notes: (Note | NoteStub)[];
+  text: string;
+  label?: string;
+  view: 'active' | 'archived';
+  layout: string;
+}
+
+/** `memo` để lúc đang gõ, danh sách không phải vẽ lại cùng ô nhập. */
+const FoundNotes = memo(function FoundNotes({ notes, text, label, view, layout }: FoundNotesProps) {
+  const actions = useNoteActions();
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const { pinned, others } = useMemo(
+    () => filterNotes(notes, { text, label, view }),
+    [notes, text, label, view],
+  );
+  const groups = [
+    { key: 'pinned', title: 'Đã ghim', notes: pinned },
+    { key: 'others', title: pinned.length > 0 ? 'Khác' : undefined, notes: others },
+  ].filter((g) => g.notes.length > 0);
+  const menuNote = menu && notes.find((n) => n.id === menu.id);
+
+  return (
+    <>
+      {groups.map(({ key, title, notes: group }) => (
+        <NoteList
+          key={key}
+          title={title}
+          notes={group}
+          layout={layout}
+          onMove={(id, to) => actions.move(group, id, to)}
+          onMenu={(id, x, y) => setMenu({ id, x, y })}
+        />
+      ))}
+      {menu && menuNote && (
+        <NoteMenu
+          key={menu.id}
+          note={menuNote}
+          x={menu.x}
+          y={menu.y}
+          actions={actions}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {groups.length === 0 && (
+        <p className="muted">
+          {text.trim() || label
+            ? 'Không tìm thấy ghi chú nào.'
+            : view === 'active'
+              ? 'Chưa có ghi chú nào. Viết vào ô phía trên để thêm ghi chú đầu tiên.'
+              : 'Chưa lưu trữ ghi chú nào.'}
+        </p>
+      )}
+    </>
+  );
+});
 
 interface NoteListProps {
   title?: string;
